@@ -86,6 +86,21 @@ def _channel_id(_tmp):
     _resolve_channel_id_via_yt_dlp(CHANNEL_URL)
 
 
+def _stream_resolution(_tmp):
+    from addons.media_import.x_stream import _resolve_blocking
+
+    _resolve_blocking("probe", "https://x.com/someone/status/1860000000000000001")
+
+
+def _stream_row(_opts):
+    return {
+        **QUIET,
+        "cachedir": False,
+        "noplaylist": True,
+        "socket_timeout": 10,
+    }
+
+
 def _captions_row(opts):
     return {
         **QUIET,
@@ -113,6 +128,7 @@ PLACES = [
     pytest.param(_metadata, lambda _o: dict(QUIET), None, id="service-metadata"),
     pytest.param(_captions, _captions_row, "captions.%(ext)s", id="service-captions"),
     pytest.param(_stt_audio, _stt_row, ".stt_temp.%(ext)s.part", id="service-stt-audio"),
+    pytest.param(_stream_resolution, _stream_row, None, id="x-stream-resolution"),
     pytest.param(_listing(None), lambda _o: dict(FLAT), None, id="youtube-listing-no-limit"),
     pytest.param(_listing(1), lambda _o: {**FLAT, "playlistend": 1}, None, id="youtube-listing-limit-1"),
     pytest.param(_listing(50), lambda _o: {**FLAT, "playlistend": 50}, None, id="youtube-listing-limit-50"),

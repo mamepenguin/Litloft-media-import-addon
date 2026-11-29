@@ -269,7 +269,8 @@
       "playerUiYouTube": "YouTube",
       "backToLitloftPlayer": "Litloft のプレイヤーに戻す",
       "embedRestricted": "この動画は埋め込み再生が無効です",
-      "watchOnYouTube": "YouTubeで見る"
+      "watchOnYouTube": "YouTubeで見る",
+      "xPlaybackFailed": "この動画を再生できませんでした。"
     },
     "importFromUrl": {
       "menuItem": "URL から取り込む",

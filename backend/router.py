@@ -4,6 +4,7 @@ Endpoints:
 - POST /api/addons/media_import/link             — URL → .loft generation
 - GET  /api/addons/media_import/link/{file_id}/metadata
 - POST /api/addons/media_import/link/{file_id}/refresh
+- GET  /api/addons/media_import/files/{file_id}/stream — an X post's video relay
 - POST /api/addons/media_import/subscriptions
 - GET  /api/addons/media_import/subscriptions?drive=X
 - DELETE /api/addons/media_import/subscriptions/{id}
@@ -27,8 +28,8 @@ import json
 import logging
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import text
 
 import app.config as config
@@ -75,6 +76,7 @@ from .service import (
     _resolve_drive_file_path,
     _title_fetch_failure_code,
 )
+from . import x_stream
 from .provider_registration import register_media_import_providers
 from .subscription.manager import subscription_manager
 from .subscription.registration import register_subscription_providers
@@ -330,6 +332,15 @@ async def generate_loft_stt(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"status": status}
+
+
+@router.get("/files/{file_id}/stream")
+async def stream_loft_x(
+    file_id: str,
+    request: Request,
+    unlocked_groups: list[str] = Depends(get_unlocked_groups),
+) -> StreamingResponse:
+    return await x_stream.relay(file_id, request, unlocked_groups)
 
 
 # ---- Subscriptions (Phase 2 Commit 4) -----------------------------
