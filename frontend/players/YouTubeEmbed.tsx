@@ -434,6 +434,9 @@ export default function YouTubeEmbed({
     const p = playerRef.current;
     if (!p) return;
     try {
+      // A re-attach hands over the position the player is already at; a
+      // seek there makes Safari rebuffer for no reason.
+      if (Math.abs(p.getCurrentTime() - (initialTime as number)) < 0.5) return;
       p.seekTo(initialTime as number, true);
     } catch {
       // Player not in a seekable state yet; the onReady handler will
