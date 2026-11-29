@@ -344,6 +344,57 @@ def test_spec_addon_198_i7_a_resolution_past_the_deadline_is_504_and_its_entry_i
     assert upstream.urls == [MEDIA_A]
 
 
+def test_spec_addon_198_i7_a_queued_resolution_survives_its_waiters_deadline(
+    stream_app, media_import_db, drives, ydl, upstream, x_stream, monkeypatch,
+):
+    import threading
+
+    ydl.gate = threading.Event()
+    ids = [seed_loft(media_import_db, drives) for _ in range(5)]
+    fifth_path = STREAM.format(file_id=ids[4])
+
+    async def run():
+        transport = httpx.ASGITransport(app=stream_app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
+            async def wait_until(predicate, timeout: float = 5.0) -> None:
+                end = time.monotonic() + timeout
+                while not predicate():
+                    if time.monotonic() > end:
+                        raise AssertionError("condition not reached")
+                    await asyncio.sleep(0.01)
+
+            monkeypatch.setattr(x_stream, "REQUEST_DEADLINE_SECONDS", 30)
+            holding = [
+                asyncio.create_task(
+                    c.get(STREAM.format(file_id=i), headers={"Range": "bytes=0-1"})
+                )
+                for i in ids[:4]
+            ]
+            await wait_until(lambda: ydl.active == 4)
+
+            monkeypatch.setattr(x_stream, "REQUEST_DEADLINE_SECONDS", 0.4)
+            waits = await asyncio.gather(
+                c.get(fifth_path, headers={"Range": "bytes=0-1"}),
+                c.get(fifth_path, headers={"Range": "bytes=0-1"}),
+                return_exceptions=True,
+            )
+
+            ydl.gate.set()
+            held = await asyncio.gather(*holding)
+            await wait_until(lambda: ydl.extracts == 5 and ydl.active == 0)
+
+            again = await c.get(fifth_path, headers={"Range": "bytes=0-1"})
+            return waits, held, again
+
+    waits, held, again = asyncio.run(run())
+
+    assert [getattr(w, "status_code", None) for w in waits] == [504, 504], waits
+    assert [h.status_code for h in held] == [206] * 4
+    assert ydl.extracts == 5
+    assert again.status_code == 206, again.text
+    assert ydl.extracts == 5
+
+
 def test_spec_addon_198_i7_upstream_headers_past_the_deadline_are_504(
     client, media_import_db, drives, ydl, upstream, logs, x_stream, monkeypatch,
 ):

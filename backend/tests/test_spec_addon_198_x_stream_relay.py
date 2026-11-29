@@ -122,6 +122,16 @@ _BAD_GATEWAY = [
     pytest.param("bytes=0-1", Reply(429, {}, [b""]), id="upstream-429"),
     pytest.param("bytes=0-1", Reply(204, {}, [b""]), id="upstream-204"),
     pytest.param(
+        None,
+        Reply(206, {**MP4, "Content-Range": "bytes 0-9/10"}, [TEN]),
+        id="206-to-a-request-without-range",
+    ),
+    pytest.param(
+        None,
+        Reply(416, {"Content-Range": "bytes */1024", "Content-Type": "text/plain"}, [b""]),
+        id="416-to-a-request-without-range",
+    ),
+    pytest.param(
         "bytes=0-1",
         Reply(exc=httpx.ConnectError("refused")),
         id="connection-error-before-headers",
@@ -136,7 +146,7 @@ def test_spec_addon_198_i4_any_other_upstream_answer_is_502(
     upstream.handler = lambda _req: reply
     file_id = seed_loft(media_import_db, drives)
 
-    res = get_stream(client, file_id, Range=rng)
+    res = get_stream(client, file_id, **({"Range": rng} if rng else {}))
 
     assert res.status_code == 502, res.text
     assert_one_warning_for(logs, file_id)
@@ -282,6 +292,25 @@ def test_spec_addon_198_i5_the_upstream_request(
     assert sent.headers.get("accept-encoding") == "identity"
     for name in ("cookie", "referer", "origin", "authorization"):
         assert name not in sent.headers, name
+
+
+def test_spec_addon_198_i10_httpx_logs_no_media_url_but_still_logs_other_hosts(
+    client, media_import_db, drives, ydl, upstream, logs,
+):
+    import logging
+
+    file_id = seed_loft(media_import_db, drives)
+
+    res = get_stream(client, file_id, Range="bytes=0-1")
+
+    assert res.status_code == 206, res.text
+    assert [r.getMessage() for r in logs.records if MEDIA_A in r.getMessage()] == []
+    logging.getLogger("httpx").info(
+        'HTTP Request: GET https://elsewhere.example/a.mp4 "HTTP/1.1 200 OK"'
+    )
+    assert [
+        r.getMessage() for r in logs.records if "elsewhere.example/a.mp4" in r.getMessage()
+    ]
 
 
 def test_spec_addon_198_i5_no_range_is_sent_when_the_browser_sent_none(

@@ -33,6 +33,19 @@ ENTRY_TTL_SECONDS = 3600
 
 MEDIA_HOST = "video.twimg.com"
 
+
+class _DropMediaHostRequests(logging.Filter):
+    """Keep httpx's request line for the media host out of the backend log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return MEDIA_HOST not in record.getMessage()
+
+
+_httpx_filter = _DropMediaHostRequests()
+_httpx_logger = logging.getLogger("httpx")
+if _httpx_filter not in _httpx_logger.filters:
+    _httpx_logger.addFilter(_httpx_filter)
+
 _POST_PATH = r"/[A-Za-z0-9_]+/status/\d+(?:/(?:video|photo)/\d+)?/?"
 _WEB_STATUS_PATH = r"/i/web/status/\d+(?:/(?:video|photo)/\d+)?/?"
 
@@ -256,7 +269,9 @@ async def _obtain_entry(file_id: str, url: str, deadline: float) -> Entry:
         _refuse(504, file_id, "deadline passed")
     future = _start_or_join(file_id, url)
     try:
-        entry = await asyncio.wait_for(asyncio.wrap_future(future), remaining)
+        entry = await asyncio.wait_for(
+            asyncio.shield(asyncio.wrap_future(future)), remaining
+        )
     except TimeoutError:
         _refuse(504, file_id, "resolution deadline passed")
     except Exception as exc:
@@ -367,6 +382,10 @@ async def relay(
             _refuse(502, file_id, f"upstream status {upstream.status_code}")
 
     status = upstream.status_code
+    range_header = request.headers.get("range")
+    if status in (206, 416) and not range_header:
+        await upstream.aclose()
+        _refuse(502, file_id, f"upstream {status} to a request without range")
     if status == 206:
         return StreamingResponse(
             _relay_body(file_id, upstream),
@@ -380,7 +399,6 @@ async def relay(
             headers=_relay_headers(upstream),
         )
     if status == 200:
-        range_header = request.headers.get("range")
         if not range_header:
             return StreamingResponse(
                 _relay_body(file_id, upstream),
