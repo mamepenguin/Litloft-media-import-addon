@@ -1255,3 +1255,25 @@ describe("YouTubeEmbed embedding-restricted fallback", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("SPEC-CORE-198 I10 the carried position on a re-attach", () => {
+  it.each([
+    ["the position it is already at", 5, false],
+    ["a position under half a second away", 5.4, false],
+    ["a different position (a t link)", 40, true],
+  ])("SPEC-CORE-198 I10: an initialTime at %s (%d) seeks: %s", async (_name, time, seeks) => {
+    const utils = await mountPlayer();
+    player.getCurrentTime.mockReturnValue(5);
+    player.seekTo.mockClear();
+    utils.rerender(
+      <YouTubeEmbed
+        fileId="abc123456789"
+        url={URL_UNDER_TEST}
+        durationHint={600}
+        initialTime={time}
+      />,
+    );
+    if (seeks) expect(player.seekTo).toHaveBeenCalledWith(time, true);
+    else expect(player.seekTo).not.toHaveBeenCalled();
+  });
+});
