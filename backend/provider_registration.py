@@ -16,12 +16,15 @@ import re
 
 from app.services.provider_registry import register_provider
 
+from .x_stream import PATTERN
+
 
 def register_media_import_providers() -> None:
-    """Register YouTube / Vimeo / SoundCloud URL → name dispatch."""
+    """Register YouTube / Vimeo / SoundCloud / X URL → name dispatch."""
     register_provider("youtube", re.compile(r"(?:youtube\.com|youtu\.be)"))
     register_provider("vimeo", re.compile(r"vimeo\.com"))
     # SoundCloud has no embedded player in Phase 1; the registration only
     # ensures `.loft` files keep `provider="soundcloud"` rather than
     # silently degrading to "generic".
     register_provider("soundcloud", re.compile(r"soundcloud\.com"))
+    register_provider("x", PATTERN)

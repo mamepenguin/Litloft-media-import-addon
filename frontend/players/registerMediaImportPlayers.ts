@@ -14,6 +14,8 @@
 import { registerLoftPlayer } from "@/components/loft/playerRegistry";
 import YouTubeEmbed from "./YouTubeEmbed";
 import VimeoEmbed from "./VimeoEmbed";
+import XPlayer from "./XPlayer";
 
 registerLoftPlayer("youtube", YouTubeEmbed);
 registerLoftPlayer("vimeo", VimeoEmbed);
+registerLoftPlayer("x", XPlayer);

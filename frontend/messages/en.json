@@ -269,7 +269,8 @@
       "playerUiYouTube": "YouTube",
       "backToLitloftPlayer": "Back to the Litloft player",
       "embedRestricted": "Embedded playback is disabled for this video",
-      "watchOnYouTube": "Watch on YouTube"
+      "watchOnYouTube": "Watch on YouTube",
+      "xPlaybackFailed": "This video could not be played."
     },
     "importFromUrl": {
       "menuItem": "Import from URL",
