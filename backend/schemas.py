@@ -1,5 +1,6 @@
 from typing import Literal
 
+from app.schemas import ArrivalRequest
 from pydantic import BaseModel, Field
 
 SttMode = Literal["always", "missing_captions", "manual"]
@@ -10,6 +11,7 @@ class LoftCreateRequest(BaseModel):
     drive: str
     folder_path: str = ""
     stt_mode: SttMode = "manual"
+    arrival: ArrivalRequest | None = None
 
 
 class LoftCreateResponse(BaseModel):

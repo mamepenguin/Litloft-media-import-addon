@@ -24,6 +24,7 @@ On startup:
 import asyncio
 import base64
 import binascii
+import functools
 import json
 import logging
 from urllib.parse import unquote
@@ -36,6 +37,7 @@ import app.config as config
 from app.services.diskpath import resolve_on_disk
 from app.auth import check_drive_access, get_unlocked_groups
 from app.database import SessionLocal
+from app.services import inbox as inbox_service
 
 from .schemas import (
     ActivityEntry,
@@ -193,10 +195,13 @@ async def create_loft(
     try:
         file_id, filename = await loop.run_in_executor(
             None,
-            loft_manager.create_loft_sync,
-            request.url,
-            request.drive,
-            request.folder_path,
+            functools.partial(
+                loft_manager.create_loft_sync,
+                request.url,
+                request.drive,
+                request.folder_path,
+                arrival=request.arrival,
+            ),
         )
     except LoftTitleFetchError as exc:
         code = _title_fetch_failure_code(exc.__cause__)
@@ -208,6 +213,9 @@ async def create_loft(
     except Exception:
         logger.exception("Failed to create loft ref: %s", request.url)
         raise HTTPException(status_code=500, detail="failed")
+
+    if request.arrival is not None:
+        await inbox_service.notify(request.drive)
 
     await loft_manager.enqueue_fetch(
         file_id, request.url, request.drive, request.stt_mode

@@ -20,10 +20,12 @@ from pathlib import Path
 import app.config as config
 from app.database import SessionLocal
 from app.models import File
+from app.schemas import ArrivalRequest
 from app.services.atomic_write import generating_file
 from app.services.chapters import normalise_chapters, replace_chapters
 from app.services.diskpath import AmbiguousPath, name_taken, resolve_on_disk
 from app.services.hash import compute_file_hash
+from app.services.inbox import record_arrival
 from app.services.provider_registry import detect_provider
 from app.services.scanner import register_single_file
 from app.services.sidecar_match import match_siblings
@@ -274,6 +276,8 @@ def _title_fetch_failure_code(exc: Exception) -> str | None:
     # page without a video can also carry "Video unavailable".
     error_info = exc.exc_info if isinstance(exc, DownloadError) else None
     if error_info and isinstance(error_info[1], UnsupportedError):
+        return "unsupported_url"
+    if isinstance(exc, DownloadError) and "No video could be found" in str(exc):
         return "unsupported_url"
     if isinstance(_classify_fetch_error(exc), ItemUnavailable):
         return "unavailable"
@@ -746,7 +750,12 @@ class LoftManager:
         logger.info("Loft fetch worker started")
 
     def create_loft_sync(
-        self, url: str, drive: str, folder_path: str
+        self,
+        url: str,
+        drive: str,
+        folder_path: str,
+        *,
+        arrival: ArrivalRequest | None = None,
     ) -> tuple[str, str]:
         """Create .loft file and register in DB. Returns (file_id, filename).
 
@@ -804,10 +813,18 @@ class LoftManager:
                     existing.missing_since = None
                 existing.file_size = file_path.stat().st_size
                 existing.file_hash = compute_file_hash(file_path)
+                if arrival is not None:
+                    record_arrival(
+                        db, drive, existing.id, arrival.source, arrival.i18n_key
+                    )
                 db.commit()
                 return existing.id, filename
 
             file_id = register_single_file(db, drive, file_path)
+            if arrival is not None:
+                record_arrival(
+                    db, drive, file_id, arrival.source, arrival.i18n_key
+                )
             db.commit()
             return file_id, filename
         except Exception:
