@@ -1,6 +1,8 @@
 # Media Import Addon
 
-A Litloft addon that imports a URL as a `.loft` file (a reference) and provides its metadata, subtitles, and provider-aware embedded players.
+A [Litloft](https://github.com/mamepenguin/Litloft) addon that imports a URL as a `.loft` file (a reference) and provides its metadata, subtitles, and provider-aware embedded players. It runs inside the Litloft backend and does not work on its own.
+
+Installation, per-drive policy, importing and subscriptions, and troubleshooting are documented in the Litloft repository: [media_import addon](https://github.com/mamepenguin/Litloft/blob/develop/docs/addons/media-import.md). This README covers the addon's internals for development.
 
 ## Responsibilities
 
@@ -17,15 +19,6 @@ Downloading the media itself (saving the video as mp4 with yt-dlp) is the **Down
 ## Architecture
 
 The abstract API (`playerRegistry` / `LoftPlayer` / `GenericLinkCard` / `provider_registry`) is a contract that Litloft Core guarantees. Media Import is just an addon that registers the official provider implementations against that contract. A third-party addon can use the same mechanism to call `registerLoftPlayer("<provider>", <Component>)`.
-
-## Setup
-
-```bash
-git clone https://github.com/mamepenguin/media_import.git addons/media_import
-docker compose up -d --build
-```
-
-The addon is served at `/drive/{drive}/addons/media_import`.
 
 ## API
 
@@ -54,24 +47,6 @@ A subscription's `display_mode` decides which of the two shelves in the Video ap
 - A shelf's "See all" opens that shelf's page inside the Video app.
 - Changing the mode affects display only. It never re-imports, re-indexes, or moves files.
 - No total count is shown, because `/watch` does not return one.
-
-## Policy
-
-Enable or disable per drive in `drives.json`:
-
-```jsonc
-{
-  "addons": {
-    "media_import": {
-      "url_import": true
-    }
-  }
-}
-```
-
-On a drive with `url_import: false`, the Add menu does not show the **Import from URL** row.
-
-Keys that are not set are enabled (graceful degradation).
 
 ## License
 
