@@ -1,63 +1,63 @@
 # Media Import Addon
 
-URL を `.loft` ファイル（reference）として取り込み、メタデータ・字幕・provider 対応の埋め込みプレイヤーを提供する Litloft アドオン。
+A Litloft addon that imports a URL as a `.loft` file (a reference) and provides its metadata, subtitles, and provider-aware embedded players.
 
-## 責務
+## Responsibilities
 
-- 単一 URL → `.loft` 生成 (provider/url JSON)
-- yt-dlp によるメタデータ取得（タイトル・channel・description・published_at・thumbnail）
-- 字幕 (.vtt) のダウンロードと dedup
-- 公式 provider 実装の提供（YouTube / Vimeo / SoundCloud）
-- `LoftMetadataPanel` を `loft-metadata` slot に注入
-- Add メニュー（`folder-actions-menu`）に「URL から取り込む」行を注入。開いた場所のフォルダを保存先の初期値にして動画を 1 件取り込む。チャンネル・プレイリスト・フィードの購読はページの Manage で行う
-- `loft_metadata` テーブル所有
+- One URL → one `.loft` file (provider/url JSON)
+- Metadata fetched with yt-dlp (title, channel, description, published_at, thumbnail)
+- Subtitle (.vtt) download and dedup
+- The official provider implementations (YouTube / Vimeo / SoundCloud)
+- Injects `LoftMetadataPanel` into the `loft-metadata` slot
+- Injects an **Import from URL** row into the Add menu (`folder-actions-menu`). It imports one video, with the folder the menu was opened from as the default destination. Subscriptions to channels, playlists and feeds are managed from the page's Manage view
+- Owns the `loft_metadata` table
 
-実ファイル DL（yt-dlp で動画を mp4 として保存）は **Downloader アドオン**の責務。
+Downloading the media itself (saving the video as mp4 with yt-dlp) is the **Downloader addon**'s job.
 
-## アーキテクチャ
+## Architecture
 
-抽象 API（`playerRegistry` / `LoftPlayer` / `GenericLinkCard` / `provider_registry`）は Litloft Core が保証する contract。Media Import はその contract に対して公式 provider 実装を登録するアドオンに過ぎない。第三者 addon（例: `import-adult`）も同じ仕組みで `registerLoftPlayer("xvideos", XvideosEmbed)` できる。
+The abstract API (`playerRegistry` / `LoftPlayer` / `GenericLinkCard` / `provider_registry`) is a contract that Litloft Core guarantees. Media Import is just an addon that registers the official provider implementations against that contract. A third-party addon can use the same mechanism to call `registerLoftPlayer("<provider>", <Component>)`.
 
-## セットアップ
+## Setup
 
 ```bash
 git clone https://github.com/mamepenguin/media_import.git addons/media_import
 docker compose up -d --build
 ```
 
-`/drive/{drive}/addons/media_import` でアクセスできる。
+The addon is served at `/drive/{drive}/addons/media_import`.
 
 ## API
 
-| メソッド | パス | 説明 |
+| Method | Path | Description |
 |---------|------|------|
-| POST | /api/addons/media_import/link | URL → `.loft` 生成（drive, folder_path 指定） |
-| GET | /api/addons/media_import/link/{file_id}/metadata | loft_metadata 取得 |
-| POST | /api/addons/media_import/link/{file_id}/refresh | メタデータ・字幕の再取得をキュー |
-| GET | /api/addons/media_import/watch | 1 レーンを 1 ページずつ（`lane=regular\|feed`、`after` で続きから） |
+| POST | /api/addons/media_import/link | URL → `.loft` file (takes drive and folder_path) |
+| GET | /api/addons/media_import/link/{file_id}/metadata | Get the loft_metadata row |
+| POST | /api/addons/media_import/link/{file_id}/refresh | Queue a refetch of metadata and subtitles |
+| GET | /api/addons/media_import/watch | One lane, one page at a time (`lane=regular\|feed`; `after` continues from a cursor) |
 
-`/link` 系はすべて `X-Lit-Drive` ヘッダー（percent-encode したドライブ名）が必須。無ければ 400、ロック中のドライブや別ドライブのファイルを指すと 404 を返す。
+Every `/link` route requires the `X-Lit-Drive` header (the percent-encoded drive name). Without it the response is 400; a locked drive, or a file on another drive, returns 404.
 
-## 動画アプリの発見
+## Discovery in the Video app
 
-購読の `display_mode` は、動画アプリの発見に並ぶ 2 つの棚を決める。
+A subscription's `display_mode` decides which of the two shelves in the Video app's Discover face it appears on.
 
-| モード | 意味 | 動画アプリでの扱い |
+| Mode | Meaning | In the Video app |
 |---|---|---|
-| `library`（既定） | 取り込んで検索対象にする | 棚に出さない |
-| `feed` | 新しいうちは気になるかもしれない | 「購読の新着」に新しい順で並ぶ |
-| `regular` | 習慣的に見るソース | 「よく見るソース」に並ぶ |
+| `library` (default) | Imported so it can be searched | Not shown on a shelf |
+| `feed` | Possibly interesting while new | Listed newest first under "New from subscriptions" |
+| `regular` | A source watched habitually | Listed under "Regular sources" |
 
-- 既存購読と新規購読はどちらも `library` から始まる。取り込みは視聴意思を意味しない。
-- 棚はページプロバイダ（`frontend/slots.ts` の `slotPageProviders`）として公開する。各ページは `/watch` を keyset カーソル（`after`）で 60 件ずつ読み、`restrict` が許可した行だけを棚の順で返す。1 回の呼び出しは最大 10 回読む。
-- カードの 2 行目はチャンネル名と公開日（`チャンネル名 · 2026年11月1日`）。どちらかが無ければ片方だけ、両方無ければ出さない。
-- 棚の「すべて見る」は動画アプリ内の棚ページを開く。
-- モード変更は表示のみに影響する。再取り込み・再インデックス・ファイル移動は一切起きない。
-- 総件数は出さない。`/watch` は総件数を返さない。
+- Existing and new subscriptions both start as `library`. Importing does not mean the viewer intends to watch.
+- The shelves are exposed as page providers (`slotPageProviders` in `frontend/slots.ts`). Each page reads `/watch` 60 rows at a time with a keyset cursor (`after`) and returns, in shelf order, only the rows `restrict` allows. One call reads at most 10 times.
+- A card's second line is the channel name and the publish date (`Channel name · Nov 1, 2026`). If one of them is missing only the other is shown; if both are missing the line is omitted.
+- A shelf's "See all" opens that shelf's page inside the Video app.
+- Changing the mode affects display only. It never re-imports, re-indexes, or moves files.
+- No total count is shown, because `/watch` does not return one.
 
 ## Policy
 
-`drives.json` で per-drive に enable/disable できる:
+Enable or disable per drive in `drives.json`:
 
 ```jsonc
 {
@@ -69,9 +69,9 @@ docker compose up -d --build
 }
 ```
 
-`url_import: false` のドライブでは Add メニューの「URL から取り込む」行が出ない。
+On a drive with `url_import: false`, the Add menu does not show the **Import from URL** row.
 
-未指定キーは graceful degradation で enable される。
+Keys that are not set are enabled (graceful degradation).
 
 ## License
 
