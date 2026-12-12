@@ -202,6 +202,10 @@ export default function YouTubeEmbed({
       const size = embedSize();
       return size !== null && size.width > size.height;
     },
+    onSwipeUpInFullscreen:
+      shellHasSystemFullscreen() && videoId
+        ? () => requestEmbedFullscreen(videoId)
+        : undefined,
   });
 
   const isInterrupted = useCallback(() => {
